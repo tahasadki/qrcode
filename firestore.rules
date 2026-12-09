@@ -26,5 +26,16 @@ service cloud.firestore {
       // No updates allowed on candidate docs
       allow update: if false;
     }
+
+    // ── Real-time messages & captions subcollection ─────────────
+    match /rooms/{roomId}/messages/{messageId} {
+      // Read, create allowed while parent room is not ended
+      allow read, create: if get(/databases/$(database)/documents/rooms/$(roomId)).data.status != 'ended';
+      // Delete allowed anytime
+      allow delete: if true;
+
+      // No updates allowed on message docs
+      allow update: if false;
+    }
   }
 }

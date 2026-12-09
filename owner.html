@@ -3,8 +3,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>لوحة المضيف - رياض دار النخيل</title>
-  <!-- Owner Firestore rules will be tightened later -->
+  <title>لوحة المضيف الذكية - رياض دار النخيل</title>
+  <meta name="turn-url" content="">
+  <meta name="turn-username" content="">
+  <meta name="turn-credential" content="">
   <link rel="stylesheet" href="index.css">
   <style>
     .owner-page {
@@ -20,44 +22,76 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
     }
 
     .owner-header h1 {
       font-family: "Amiri", Georgia, serif;
       font-size: 22px;
       margin: 0;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .header-controls {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .chime-btn {
+      background: rgba(255, 255, 255, 0.15);
+      border: 1px solid var(--gold);
+      color: white;
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 13px;
+      cursor: pointer;
+      font-family: inherit;
     }
 
     .auth-section, .dashboard-section {
       padding: 40px 20px;
-      max-width: 600px;
+      max-width: 650px;
       margin: 0 auto;
     }
 
     .login-card {
       background: var(--paper);
       border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 32px 24px;
-      box-shadow: 0 8px 24px rgba(62, 43, 32, 0.1);
+      border-radius: 14px;
+      padding: 36px 28px;
+      box-shadow: 0 8px 30px rgba(62, 43, 32, 0.12);
+      text-align: right;
     }
 
     .login-card h2 {
       font-family: "Amiri", Georgia, serif;
-      font-size: 24px;
-      margin-bottom: 24px;
+      font-size: 26px;
+      margin-bottom: 8px;
       color: var(--brown);
+      text-align: center;
+    }
+
+    .login-card .sub {
+      text-align: center;
+      color: var(--brown-light);
+      font-size: 14px;
+      margin-bottom: 24px;
     }
 
     .form-group {
-      margin-bottom: 20px;
+      margin-bottom: 18px;
     }
 
     .form-group label {
       display: block;
-      margin-bottom: 8px;
+      margin-bottom: 6px;
       font-weight: 600;
       color: var(--brown);
+      font-size: 14px;
     }
 
     .form-group input {
@@ -66,12 +100,19 @@
       border: 1px solid var(--border);
       border-radius: 8px;
       font-family: "Cairo", sans-serif;
-      font-size: 16px;
+      font-size: 15px;
+      box-sizing: border-box;
+    }
+
+    .form-group input:focus {
+      outline: none;
+      border-color: var(--terracotta);
+      box-shadow: 0 0 0 3px rgba(147, 73, 54, 0.15);
     }
 
     .login-btn {
       width: 100%;
-      padding: 12px;
+      padding: 13px;
       background: var(--terracotta);
       color: white;
       border: none;
@@ -80,17 +121,33 @@
       font-size: 16px;
       font-weight: 700;
       cursor: pointer;
+      transition: background 0.2s;
     }
 
     .login-btn:hover {
       background: var(--terracotta-dark);
     }
 
+    .demo-btn {
+      width: 100%;
+      margin-top: 10px;
+      padding: 12px;
+      background: var(--gold);
+      color: var(--brown);
+      border: none;
+      border-radius: 8px;
+      font-family: "Cairo", sans-serif;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
     .login-error {
       color: var(--red);
       margin-top: 12px;
       font-weight: 600;
-      display: none;
+      font-size: 14px;
+      text-align: center;
     }
 
     .rooms-header {
@@ -103,7 +160,7 @@
     .rooms-header h2 {
       margin: 0;
       font-family: "Amiri", Georgia, serif;
-      font-size: 22px;
+      font-size: 24px;
       color: var(--brown);
     }
 
@@ -111,12 +168,20 @@
       background: var(--paper);
       border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 16px 20px;
-      margin-bottom: 12px;
+      padding: 18px 20px;
+      margin-bottom: 14px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      box-shadow: 0 4px 12px rgba(62, 43, 32, 0.08);
+      box-shadow: 0 4px 16px rgba(62, 43, 32, 0.08);
+      gap: 16px;
+      animation: slideIn 0.3s ease;
+      border-right: 5px solid var(--green);
+    }
+
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateY(-10px); }
+      to { opacity: 1; transform: translateY(0); }
     }
 
     .room-info {
@@ -130,34 +195,55 @@
       font-weight: 700;
       color: var(--terracotta);
       direction: ltr;
+      font-size: 14px;
     }
 
-    .room-time {
+    .room-details {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+      color: #555;
+    }
+
+    .lang-pill {
+      background: rgba(189, 145, 75, 0.2);
+      color: var(--brown);
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-weight: 700;
       font-size: 12px;
-      color: #666;
     }
 
     .accept-btn {
       background: var(--green);
       color: white;
       border: none;
-      padding: 10px 20px;
+      padding: 12px 22px;
       border-radius: 8px;
       font-family: "Cairo", sans-serif;
-      font-size: 14px;
+      font-size: 15px;
       font-weight: 700;
       cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.2s, transform 0.15s;
     }
 
     .accept-btn:hover {
       background: #2e7d32;
+      transform: translateY(-2px);
     }
 
     .no-calls {
       text-align: center;
       padding: 40px;
-      color: #666;
+      color: #777;
       font-size: 16px;
+      background: var(--paper);
+      border-radius: 12px;
+      border: 1px dashed var(--border);
     }
 
     .owner-new-call-toast {
@@ -167,10 +253,12 @@
       transform: translateX(-50%);
       background: var(--green);
       color: white;
-      padding: 12px 24px;
+      padding: 14px 28px;
       border-radius: 8px;
-      font-weight: 600;
+      font-weight: 700;
+      font-size: 16px;
       z-index: 9999;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.3);
       animation: slideDown 0.3s ease;
     }
 
@@ -179,21 +267,46 @@
       to { opacity: 1; transform: translateX(-50%) translateY(0); }
     }
 
+    /* Video Call Section */
+    .video-call-wrapper {
+      max-width: 1000px;
+      margin: 0 auto;
+      padding: 24px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .video-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 16px;
+    }
+
+    @media (min-width: 768px) {
+      .video-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+
     .video-panel {
       background: var(--paper);
       border: 1px solid var(--border);
       border-radius: 12px;
       overflow: hidden;
       box-shadow: 0 8px 24px rgba(62, 43, 32, 0.1);
-      margin-bottom: 20px;
+      position: relative;
     }
 
     .video-header {
       background: var(--brown);
       color: white;
-      padding: 16px 20px;
+      padding: 12px 18px;
       font-weight: 600;
-      font-size: 15px;
+      font-size: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
     }
 
     .video-area {
@@ -209,18 +322,6 @@
       object-fit: cover;
     }
 
-    .video-area video[local] {
-      position: absolute;
-      bottom: 16px;
-      right: 16px;
-      width: 180px;
-      height: 101px;
-      border-radius: 8px;
-      border: 3px solid var(--gold);
-      background: #000;
-      z-index: 10;
-    }
-
     .video-area .waiting {
       display: flex;
       flex-direction: column;
@@ -228,11 +329,11 @@
       justify-content: center;
       height: 100%;
       color: #888;
-      gap: 12px;
+      gap: 10px;
     }
 
     .video-area .waiting .icon {
-      font-size: 48px;
+      font-size: 40px;
       animation: pulse 1.5s infinite;
     }
 
@@ -241,11 +342,37 @@
       50% { opacity: 0.4; }
     }
 
+    .live-subtitle-bar {
+      position: absolute;
+      bottom: 12px;
+      left: 12px;
+      right: 12px;
+      background: rgba(20, 14, 10, 0.88);
+      backdrop-filter: blur(6px);
+      color: #fff;
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 14px;
+      line-height: 1.5;
+      direction: auto;
+      z-index: 25;
+      display: none;
+      border-right: 4px solid var(--gold);
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+    }
+    .live-subtitle-bar.visible { display: block; }
+    .live-subtitle-bar .sub-label {
+      font-size: 11px;
+      color: var(--gold-light);
+      font-weight: bold;
+      margin-bottom: 2px;
+    }
+
     .controls-panel {
       background: var(--paper);
       border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 24px;
+      padding: 20px;
       box-shadow: 0 8px 24px rgba(62, 43, 32, 0.1);
     }
 
@@ -254,10 +381,11 @@
       align-items: center;
       justify-content: center;
       gap: 10px;
-      padding: 16px;
+      padding: 12px;
       border-radius: 8px;
       font-weight: 600;
-      margin-bottom: 20px;
+      margin-bottom: 16px;
+      font-size: 14px;
     }
 
     .status-row.waiting {
@@ -278,7 +406,7 @@
       border: 1px solid var(--green);
     }
 
-    .status-row.failed {
+    .status-row.ended, .status-row.failed {
       background: rgba(150, 63, 53, 0.15);
       color: var(--red);
       border: 1px solid var(--red);
@@ -286,42 +414,136 @@
 
     .control-row {
       display: flex;
-      gap: 12px;
+      gap: 10px;
       justify-content: center;
       flex-wrap: wrap;
       margin-bottom: 16px;
     }
 
     .ctrl-btn {
-      display: flex;
+      display: inline-flex;
       align-items: center;
-      gap: 8px;
-      padding: 12px 20px;
+      gap: 6px;
+      padding: 10px 18px;
       border: none;
       border-radius: 8px;
       font-family: "Cairo", sans-serif;
       font-size: 14px;
       font-weight: 700;
       cursor: pointer;
+      transition: all 0.2s;
     }
 
-    .ctrl-btn:hover {
-      transform: translateY(-2px);
+    .ctrl-btn:hover { transform: translateY(-2px); }
+    .btn-mute { background: var(--brown-light); color: white; }
+    .btn-mute.active { background: var(--terracotta-dark); }
+    .btn-camera { background: var(--terracotta); color: white; }
+    .btn-camera.active { background: var(--terracotta-dark); }
+    .btn-trans { background: var(--green); color: white; }
+    .btn-trans.off { background: #777; }
+    .btn-tts { background: var(--gold); color: var(--brown); }
+    .btn-end { background: var(--red); color: white; }
+
+    /* Quick Phrases */
+    .quick-phrases {
+      margin-top: 14px;
+      padding: 12px;
+      background: var(--sand);
+      border-radius: 8px;
+      border: 1px solid var(--border);
     }
 
-    .btn-mute {
-      background: var(--brown-light);
-      color: white;
+    .quick-title {
+      font-size: 12px;
+      font-weight: bold;
+      color: var(--terracotta);
+      margin-bottom: 8px;
     }
 
-    .btn-camera {
+    .phrase-chips {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .chip-btn {
+      background: #fff;
+      border: 1px solid var(--gold);
+      padding: 6px 12px;
+      border-radius: 20px;
+      font-size: 13px;
+      color: var(--brown);
+      cursor: pointer;
+      font-family: inherit;
+      transition: background 0.15s, transform 0.1s;
+    }
+
+    .chip-btn:hover {
+      background: var(--gold-light);
+      transform: translateY(-1px);
+    }
+
+    /* Translation Live Transcript Boxes */
+    .transcript-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+      margin-top: 14px;
+    }
+
+    @media (min-width: 600px) {
+      .transcript-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+
+    .trans-card {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 14px;
+    }
+
+    .trans-card .label {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--terracotta);
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+
+    .trans-card .body {
+      font-size: 14px;
+      color: #222;
+      line-height: 1.6;
+      min-height: 40px;
+    }
+
+    .chat-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 14px;
+    }
+
+    .chat-row input {
+      flex: 1;
+      padding: 10px 14px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-family: inherit;
+      font-size: 14px;
+      direction: rtl;
+    }
+
+    .chat-row button {
+      padding: 10px 20px;
       background: var(--terracotta);
       color: white;
-    }
-
-    .btn-end {
-      background: var(--terracotta-dark);
-      color: white;
+      border: none;
+      border-radius: 8px;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
     }
 
     .back-link {
@@ -331,67 +553,35 @@
       color: var(--terracotta);
       font-weight: 600;
       text-decoration: none;
-      margin-top: 16px;
-    }
-
-    .back-link:hover {
-      text-decoration: underline;
-    }
-
-    .error-toast {
-      position: fixed;
-      bottom: 24px;
-      left: 50%;
-      transform: translateX(-50%);
-      background: var(--terracotta-dark);
-      color: white;
-      padding: 14px 28px;
-      border-radius: 8px;
-      font-weight: 600;
-      z-index: 9999;
-      animation: slideUp 0.3s ease;
-    }
-
-    @keyframes slideUp {
-      from { opacity: 0; transform: translateX(-50%) translateY(20px); }
-      to { opacity: 1; transform: translateX(-50%) translateY(0); }
-    }
-
-    @media (max-width: 600px) {
-      .video-area video[local] {
-        width: 120px;
-        height: 67px;
-        bottom: 8px;
-        right: 8px;
-      }
-
-      .ctrl-btn {
-        padding: 10px 16px;
-        font-size: 13px;
-      }
+      margin-top: 14px;
     }
   </style>
 </head>
 <body class="owner-page">
   <header class="owner-header">
-    <h1>لوحة المضيف</h1>
-    <div id="ownerUserDisplay"></div>
+    <h1>🏠 رياض دار النخيل — لوحة المضيف الذكية</h1>
+    <div class="header-controls">
+      <button id="toggleChimeBtn" class="chime-btn">🔔 نغمة الاتصال: مفعّلة</button>
+      <div id="ownerUserDisplay" style="font-size:13px;color:var(--gold-light);"></div>
+    </div>
   </header>
 
   <!-- Auth Section -->
   <section id="authSection" class="auth-section">
     <div class="login-card">
-      <h2>تسجيل الدخول للمضيف</h2>
+      <h2>تسجيل دخول المضيف</h2>
+      <p class="sub">لوحة إدارة المكالمات والترجمة الفورية للزوار</p>
       <form id="loginForm">
         <div class="form-group">
           <label for="loginEmail">البريد الإلكتروني</label>
-          <input type="email" id="loginEmail" required>
+          <input type="email" id="loginEmail" placeholder="host@riad-dar-nakhil.com">
         </div>
         <div class="form-group">
           <label for="loginPassword">كلمة المرور</label>
-          <input type="password" id="loginPassword" required>
+          <input type="password" id="loginPassword" placeholder="••••••••">
         </div>
         <button type="submit" id="loginBtn" class="login-btn">تسجيل الدخول</button>
+        <button type="button" id="demoLoginBtn" class="demo-btn">⚡ دخول سريع للمعاينة (Demo Mode)</button>
         <div id="loginError" class="login-error"></div>
       </form>
     </div>
@@ -400,46 +590,111 @@
   <!-- Dashboard Section -->
   <section id="dashboardSection" class="dashboard-section" style="display:none;">
     <div class="rooms-header">
-      <h2>المكالمات في الانتظار</h2>
+      <h2>المكالمات الواردة في الانتظار</h2>
+      <div style="display:flex;align-items:center;gap:10px;">
+        <button id="clearStaleBtn" style="display:none;background:#eee;border:1px solid var(--border);padding:5px 10px;border-radius:6px;font-size:12px;cursor:pointer;font-family:inherit;color:var(--brown);">🧹 إغلاق المكالمات القديمة</button>
+        <span style="font-size:13px;color:var(--gold-dark);font-weight:bold;" id="liveStatusBadge">🟢 متصل بمستودع الحجوزات</span>
+      </div>
     </div>
-    <div id="noCallsMsg" class="no-calls">ما كاين حتى مكالمة دابا</div>
+    <div id="noCallsMsg" class="no-calls">
+      <div style="font-size:36px;margin-bottom:8px;">📳</div>
+      <strong>ما كاين حتى مكالمة دابا</strong>
+      <p style="font-size:13px;color:#888;margin-top:6px;">بمجرد أن يمسح الزائر رمز QR ويبدأ مكالمة، سيصلك إشعار فوري هنا مع نغمة اتصال.</p>
+    </div>
     <div id="roomsList"></div>
     <a href="index.html" class="back-link">← العودة للصفحة الرئيسية</a>
   </section>
 
   <!-- Video Call Section -->
-  <section id="ownerVideoPanel" style="display:none;">
-    <div class="video-panel">
-      <div class="video-header">فيديو الزائر</div>
-      <div class="video-area" id="ownerRemoteArea">
-        <div class="waiting" id="ownerRemoteWaiting">
-          <div class="icon">📞</div>
-          <span>في انتظار الفيديو…</span>
+  <section id="ownerVideoPanel" class="video-call-wrapper" style="display:none;">
+    <div class="video-grid">
+      <!-- Remote Video (Tourist) -->
+      <div class="video-panel">
+        <div class="video-header">
+          <span>👤 الزائر (السائح)</span>
+          <span id="ownerTouristLangBadge" style="font-size:12px;opacity:0.8;">English 🇬🇧</span>
         </div>
-        <video id="ownerRemoteVideo" autoplay playsinline style="display:none;"></video>
+        <div class="video-area" id="ownerRemoteArea">
+          <div class="waiting" id="ownerRemoteWaiting">
+            <div class="icon">📞</div>
+            <span>في انتظار فيديو الزائر…</span>
+          </div>
+          <video id="ownerRemoteVideo" autoplay playsinline style="display:none;"></video>
+          <!-- Floating subtitle -->
+          <div class="live-subtitle-bar" id="ownerRemoteSubtitle">
+            <div class="sub-label">الزائر قال (مترجم للدارجة)</div>
+            <div id="ownerRemoteSubText">—</div>
+          </div>
+        </div>
       </div>
-    </div>
-    <div class="video-panel">
-      <div class="video-header">فيديو المضيف</div>
-      <div class="video-area" id="ownerLocalArea">
-        <div class="waiting" id="ownerLocalWaiting">
-          <div class="icon">🎥</div>
-          <span>جاري تشغيل الكاميرا…</span>
+
+      <!-- Local Video (Host) -->
+      <div class="video-panel">
+        <div class="video-header">
+          <span>🏠 أنت (المضيف)</span>
+          <span style="font-size:12px;opacity:0.8;">الدارجة المغربية 🇲🇦</span>
         </div>
-        <video id="ownerLocalVideo" autoplay muted playsinline local style="display:none;"></video>
+        <div class="video-area" id="ownerLocalArea">
+          <div class="waiting" id="ownerLocalWaiting">
+            <div class="icon">🎥</div>
+            <span>جاري تشغيل الكاميرا…</span>
+          </div>
+          <video id="ownerLocalVideo" autoplay muted playsinline local style="display:none;"></video>
+          <!-- Floating subtitle -->
+          <div class="live-subtitle-bar" id="ownerLocalSubtitle">
+            <div class="sub-label">أنت تتكلم بالدارجة</div>
+            <div id="ownerLocalSubText">—</div>
+          </div>
+        </div>
       </div>
     </div>
 
+    <!-- Controls & Translation Hub -->
     <div class="controls-panel">
-      <div class="status-row waiting" id="ownerStatusRow">
+      <div class="status-row waiting" id="ownerStatus">
         <span id="ownerStatusText">جاري الرد على المكالمة…</span>
       </div>
+
       <div class="control-row">
         <button class="ctrl-btn btn-mute" id="ownerMuteBtn">🎤 كتم</button>
         <button class="ctrl-btn btn-camera" id="ownerCameraBtn">📷 إيقاف الكاميرا</button>
+        <button class="ctrl-btn btn-trans" id="ownerTransBtn">🌐 الترجمة: مفعّلة</button>
+        <button class="ctrl-btn btn-tts" id="ownerTtsBtn">🔊 الصوت: مفعّل</button>
         <button class="ctrl-btn btn-end" id="ownerEndBtn">📵 إنهاء المكالمة</button>
       </div>
+
+      <!-- Quick Moroccan Hospitality Phrases -->
+      <div class="quick-phrases">
+        <div class="quick-title">⚡ عبارات الضيافة السريعة (تترجم للسائح فوراً):</div>
+        <div class="phrase-chips">
+          <button class="chip-btn" data-phrase="مرحبا بيك في رياض دار النخيل">🌴 مرحباً بكم في دار النخيل</button>
+          <button class="chip-btn" data-phrase="واش بغيتي أتاي منعنع؟">☕ واش بغيتي أتاي منعنع؟</button>
+          <button class="chip-btn" data-phrase="الساروت ديال البيت واجد">🔑 الساروت ديال البيت واجد</button>
+          <button class="chip-btn" data-phrase="فاش نقدر نعاونك؟">🤝 فاش نقدر نعاونك؟</button>
+          <button class="chip-btn" data-phrase="كولشي مزيان؟">✨ كولشي مزيان؟</button>
+          <button class="chip-btn" data-phrase="بسلامة ونهاركم مبروك">👋 بسلامة ونهاركم مبروك</button>
+        </div>
+      </div>
+
+      <!-- Custom Speech Input row -->
+      <div class="chat-row">
+        <input type="text" id="ownerChatInput" placeholder="اكتب بالدارجة المغربية وسيسمعها ويراها السائح فوراً بلغته..." autocomplete="off">
+        <button id="ownerSendChatBtn">إرسال 🚀</button>
+      </div>
+
+      <!-- Real-time transcript cards -->
+      <div class="transcript-grid">
+        <div class="trans-card">
+          <div class="label">🎙️ كلامك بالدارجة</div>
+          <div class="body" id="ownerHostTranscript">— تكلم بالدارجة أو اكتب أعلاه —</div>
+        </div>
+        <div class="trans-card">
+          <div class="label">👤 ما قاله السائح (مترجم)</div>
+          <div class="body" id="ownerTouristTranscript">— في انتظار كلام السائح —</div>
+        </div>
+      </div>
     </div>
+
     <a href="index.html" class="back-link">← العودة للصفحة الرئيسية</a>
   </section>
 
@@ -447,6 +702,8 @@
   <script type="module" src="firebase-config.js"></script>
   <!-- Shared call teardown (hangup) -->
   <script type="module" src="signaling.js"></script>
+  <!-- Translation Engine -->
+  <script type="module" src="translator.js"></script>
   <!-- Owner Config -->
   <script type="module" src="owner-config.js"></script>
   <!-- Firebase SDK + Owner Logic -->

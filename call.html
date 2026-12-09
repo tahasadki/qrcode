@@ -24,34 +24,42 @@
       z-index: 100;
       background: var(--brown);
       color: white;
-      padding: 16px 24px;
+      padding: 14px 24px;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 16px;
+      flex-wrap: wrap;
     }
 
     .call-header-left {
       display: flex;
       align-items: center;
-      gap: 16px;
+      gap: 14px;
     }
 
     .call-logo {
-      width: 44px;
-      height: 44px;
+      width: 40px;
+      height: 40px;
       background: linear-gradient(135deg, var(--terracotta), var(--gold));
       border-radius: 8px;
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 22px;
+      font-size: 20px;
     }
 
     .call-header h1 {
       font-family: "Amiri", Georgia, serif;
-      font-size: 22px;
+      font-size: 20px;
       font-weight: 700;
+      margin: 0;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
     }
 
     .room-badge {
@@ -63,19 +71,39 @@
       direction: ltr;
     }
 
+    .lang-selector-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+    }
+
+    .lang-selector-wrap select {
+      background: var(--paper);
+      border: 1px solid var(--gold);
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-family: inherit;
+      font-size: 13px;
+      color: var(--brown);
+      cursor: pointer;
+    }
+
     main {
-      padding: 40px 20px;
+      padding: 30px 16px;
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 24px;
+      gap: 20px;
+      max-width: 1000px;
+      margin: 0 auto;
     }
 
     .call-container {
-      width: min(900px, 100%);
+      width: 100%;
       display: grid;
       grid-template-columns: 1fr;
-      gap: 20px;
+      gap: 16px;
     }
 
     @media (min-width: 768px) {
@@ -90,14 +118,18 @@
       border-radius: 12px;
       overflow: hidden;
       box-shadow: 0 8px 24px rgba(62, 43, 32, 0.1);
+      position: relative;
     }
 
     .video-header {
       background: var(--brown);
       color: white;
-      padding: 16px 20px;
+      padding: 12px 18px;
       font-weight: 600;
-      font-size: 15px;
+      font-size: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
     }
 
     .video-area {
@@ -115,12 +147,12 @@
 
     .video-area video[local] {
       position: absolute;
-      bottom: 16px;
-      right: 16px;
-      width: 180px;
-      height: 101px;
+      bottom: 12px;
+      right: 12px;
+      width: 140px;
+      height: 80px;
       border-radius: 8px;
-      border: 3px solid var(--gold);
+      border: 2px solid var(--gold);
       background: #000;
       z-index: 10;
     }
@@ -131,32 +163,63 @@
       align-items: center;
       justify-content: center;
       height: 100%;
-      color: #888;
-      gap: 12px;
+      color: #aaa;
+      gap: 10px;
+      text-align: center;
+      padding: 16px;
     }
 
     .video-area .waiting .icon {
-      font-size: 48px;
+      font-size: 40px;
       animation: pulse 1.5s infinite;
     }
 
     @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
 
-      0%,
-      100% {
-        opacity: 1;
-      }
+    /* Live Floating Subtitle Overlay on Video */
+    .live-subtitle-bar {
+      position: absolute;
+      bottom: 12px;
+      left: 12px;
+      right: 12px;
+      background: rgba(20, 14, 10, 0.88);
+      backdrop-filter: blur(6px);
+      color: #fff;
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 14px;
+      line-height: 1.5;
+      direction: auto;
+      z-index: 25;
+      display: none;
+      border-right: 4px solid var(--gold);
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+      animation: fadeIn 0.25s ease;
+    }
+    .live-subtitle-bar.visible {
+      display: block;
+    }
+    .live-subtitle-bar .sub-label {
+      font-size: 11px;
+      color: var(--gold-light);
+      font-weight: bold;
+      margin-bottom: 2px;
+    }
 
-      50% {
-        opacity: 0.4;
-      }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
     }
 
     .controls-panel {
+      width: 100%;
       background: var(--paper);
       border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 24px;
+      padding: 20px;
       box-shadow: 0 8px 24px rgba(62, 43, 32, 0.1);
     }
 
@@ -165,10 +228,11 @@
       align-items: center;
       justify-content: center;
       gap: 10px;
-      padding: 16px;
+      padding: 14px;
       border-radius: 8px;
       font-weight: 600;
-      margin-bottom: 20px;
+      margin-bottom: 16px;
+      font-size: 14px;
     }
 
     .status-row.waiting {
@@ -195,6 +259,12 @@
       border: 1px solid var(--red);
     }
 
+    .status-row.failed {
+      background: rgba(150, 63, 53, 0.15);
+      color: var(--red);
+      border: 1px solid var(--red);
+    }
+
     .pulse-dot {
       width: 10px;
       height: 10px;
@@ -204,32 +274,23 @@
     }
 
     @keyframes pulse-dot {
-
-      0%,
-      100% {
-        transform: scale(1);
-        opacity: 1;
-      }
-
-      50% {
-        transform: scale(0.8);
-        opacity: 0.4;
-      }
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(0.8); opacity: 0.4; }
     }
 
     .control-row {
       display: flex;
-      gap: 12px;
+      gap: 10px;
       justify-content: center;
       flex-wrap: wrap;
-      margin-bottom: 16px;
+      margin-bottom: 14px;
     }
 
     .ctrl-btn {
-      display: flex;
+      display: inline-flex;
       align-items: center;
       gap: 8px;
-      padding: 12px 20px;
+      padding: 10px 18px;
       border: none;
       border-radius: 8px;
       font-family: "Cairo", sans-serif;
@@ -243,42 +304,99 @@
       transform: translateY(-2px);
     }
 
-    .ctrl-btn:disabled {
-      opacity: 0.5;
-      cursor: not-allowed;
-      transform: none;
+    .btn-mute { background: var(--brown-light); color: white; }
+    .btn-mute.active { background: var(--terracotta-dark); }
+    .btn-camera { background: var(--terracotta); color: white; }
+    .btn-camera.active { background: var(--terracotta-dark); }
+    .btn-trans { background: #3d7a52; color: white; }
+    .btn-trans.off { background: #777; }
+    .btn-tts { background: var(--gold); color: var(--brown); }
+    .btn-tts.off { background: #999; color: white; }
+    .btn-end { background: var(--red); color: white; }
+    .btn-end:hover { background: #682d22; }
+    .btn-copy { background: var(--gold); color: var(--brown); }
+
+    /* Instant Live Chat & Translation Input */
+    .chat-section {
+      margin-top: 16px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
     }
 
-    .btn-mute {
-      background: var(--brown-light);
-      color: white;
+    .chat-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
     }
 
-    .btn-mute.active {
-      background: var(--terracotta-dark);
+    .chat-row input {
+      flex: 1;
+      padding: 10px 14px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-family: "Cairo", sans-serif;
+      font-size: 14px;
+      direction: auto;
     }
 
-    .btn-camera {
+    .chat-row input:focus {
+      outline: none;
+      border-color: var(--terracotta);
+      box-shadow: 0 0 0 3px rgba(147, 73, 54, 0.15);
+    }
+
+    .chat-row button {
+      padding: 10px 18px;
       background: var(--terracotta);
       color: white;
+      border: none;
+      border-radius: 8px;
+      font-weight: 700;
+      font-size: 14px;
+      cursor: pointer;
+      font-family: inherit;
     }
 
-    .btn-camera.active {
-      background: var(--terracotta-dark);
+    .caption-area {
+      background: var(--sand);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px;
+      margin-top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
     }
 
-    .btn-end {
-      background: var(--terracotta-dark);
-      color: white;
+    .caption-box {
+      background: #fff;
+      padding: 10px 12px;
+      border-radius: 6px;
+      border: 1px solid rgba(0, 0, 0, 0.08);
+      font-size: 13px;
+      line-height: 1.6;
     }
 
-    .btn-end:hover {
-      background: #682d22;
+    .caption-box .speaker {
+      font-weight: 700;
+      font-size: 11px;
+      color: var(--terracotta);
+      margin-bottom: 2px;
+      text-transform: uppercase;
+      display: flex;
+      justify-content: space-between;
     }
 
-    .btn-copy {
-      background: var(--gold);
-      color: var(--brown);
+    .caption-box .trans-text {
+      color: #222;
+      font-weight: 600;
+      font-size: 14px;
+    }
+
+    .caption-box .orig-text {
+      color: #777;
+      font-size: 12px;
+      margin-top: 2px;
     }
 
     .info-grid {
@@ -292,7 +410,7 @@
       background: var(--sand);
       border: 1px solid var(--border);
       border-radius: 8px;
-      padding: 16px;
+      padding: 12px;
       text-align: center;
     }
 
@@ -302,7 +420,7 @@
       letter-spacing: 1px;
       color: var(--terracotta);
       text-transform: uppercase;
-      margin-bottom: 6px;
+      margin-bottom: 4px;
     }
 
     .info-value {
@@ -313,36 +431,6 @@
       direction: ltr;
     }
 
-    .caption-area {
-      margin-top: 20px;
-      padding: 16px;
-      background: var(--sand);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      min-height: 60px;
-      display: none;
-    }
-
-    .caption-area.visible {
-      display: block;
-    }
-
-    .caption-label {
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 1px;
-      color: var(--terracotta);
-      text-transform: uppercase;
-      margin-bottom: 8px;
-    }
-
-    .caption-text {
-      font-size: 15px;
-      line-height: 1.8;
-      color: var(--brown);
-      direction: auto;
-    }
-
     .back-link {
       display: inline-flex;
       align-items: center;
@@ -350,12 +438,10 @@
       color: var(--terracotta);
       font-weight: 600;
       text-decoration: none;
-      margin-top: 16px;
+      margin-top: 12px;
     }
 
-    .back-link:hover {
-      text-decoration: underline;
-    }
+    .back-link:hover { text-decoration: underline; }
 
     .error-toast {
       position: fixed;
@@ -364,35 +450,28 @@
       transform: translateX(-50%);
       background: var(--terracotta-dark);
       color: white;
-      padding: 14px 28px;
+      padding: 12px 24px;
       border-radius: 8px;
       font-weight: 600;
       z-index: 9999;
       animation: slideUp 0.3s ease;
+      font-size: 14px;
     }
 
     @keyframes slideUp {
-      from {
-        opacity: 0;
-        transform: translateX(-50%) translateY(20px);
-      }
-
-      to {
-        opacity: 1;
-        transform: translateX(-50%) translateY(0);
-      }
+      from { opacity: 0; transform: translateX(-50%) translateY(20px); }
+      to { opacity: 1; transform: translateX(-50%) translateY(0); }
     }
 
     @media (max-width: 600px) {
       .video-area video[local] {
-        width: 120px;
-        height: 67px;
+        width: 110px;
+        height: 62px;
         bottom: 8px;
         right: 8px;
       }
-
       .ctrl-btn {
-        padding: 10px 16px;
+        padding: 8px 14px;
         font-size: 13px;
       }
     }
@@ -403,28 +482,58 @@
   <header class="call-header">
     <div class="call-header-left">
       <div class="call-logo">📞</div>
-      <h1>مكالمة فيديو</h1>
+      <h1>مكالمة ذكية مترجمة — رياض دار النخيل</h1>
     </div>
-    <div class="room-badge" id="roomBadge">جارٍ التحميل…</div>
+    <div class="header-actions">
+      <div class="lang-selector-wrap">
+        <label for="touristLangSelect">🌐 اللغة:</label>
+        <select id="touristLangSelect">
+          <option value="en">English 🇬🇧</option>
+          <option value="fr">Français 🇫🇷</option>
+          <option value="es">Español 🇪🇸</option>
+          <option value="de">Deutsch 🇩🇪</option>
+          <option value="it">Italiano 🇮🇹</option>
+          <option value="zh">中文 🇨🇳</option>
+          <option value="ja">日本語 🇯🇵</option>
+          <option value="ru">Русский 🇷🇺</option>
+          <option value="pt">Português 🇵🇹</option>
+          <option value="nl">Nederlands 🇳🇱</option>
+          <option value="tr">Türkçe 🇹🇷</option>
+          <option value="ar-MA">الدارجة المغربية 🇲🇦</option>
+        </select>
+      </div>
+      <div class="room-badge" id="roomBadge">جارٍ التحميل…</div>
+    </div>
   </header>
 
   <main>
     <div class="call-container">
       <!-- Remote Video Panel -->
       <section class="video-panel" aria-label="فيديو الطرف الآخر">
-        <div class="video-header">الطرف الآخر</div>
+        <div class="video-header">
+          <span>🏠 المضيف (صاحب الرياض)</span>
+          <span id="remoteLangBadge" style="font-size:12px;opacity:0.8;">الدارجة المغربية 🇲🇦</span>
+        </div>
         <div class="video-area" id="remoteArea">
           <div class="waiting" id="remoteWaiting">
             <div class="icon">📞</div>
-            <span>في انتظار الطرف الآخر…</span>
+            <span>في انتظار انضمام المضيف…</span>
+            <small style="color:#888;">سيتم الرد على مكالمتك فوراً</small>
           </div>
           <video id="remoteVideo" autoplay playsinline style="display:none;"></video>
+          <!-- Floating live subtitle -->
+          <div class="live-subtitle-bar" id="remoteSubtitle">
+            <div class="sub-label">المضيف (مترجم)</div>
+            <div id="remoteSubText">—</div>
+          </div>
         </div>
       </section>
 
       <!-- Local Video Panel -->
       <section class="video-panel" aria-label="فيديوك">
-        <div class="video-header">أنت <span style="font-weight:400;font-size:12px;opacity:0.8;">(مصغّر، صامت)</span>
+        <div class="video-header">
+          <span>أنت (السائح / الزائر)</span>
+          <span id="localLangBadge" style="font-size:12px;opacity:0.8;">English 🇬🇧</span>
         </div>
         <div class="video-area" id="localArea">
           <div class="waiting" id="localWaiting">
@@ -432,48 +541,79 @@
             <span>جاري تشغيل الكاميرا…</span>
           </div>
           <video id="localVideo" autoplay muted playsinline local style="display:none;"></video>
+          <!-- Floating live subtitle -->
+          <div class="live-subtitle-bar" id="localSubtitle">
+            <div class="sub-label">أنت تتكلم</div>
+            <div id="localSubText">—</div>
+          </div>
         </div>
       </section>
     </div>
 
-    <!-- Controls & Info -->
+    <!-- Controls & Translation Hub -->
     <section class="controls-panel">
       <div class="status-row waiting" id="statusRow">
         <span class="pulse-dot"></span>
         <span id="statusText">جاري الاتصال…</span>
       </div>
 
+      <!-- In-call controls -->
       <div class="control-row" id="callControls" style="display:none;">
-        <button class="ctrl-btn btn-mute" id="muteBtn">🎤 كتم</button>
+        <button class="ctrl-btn btn-mute" id="muteBtn">🎤 كتم الصوت</button>
         <button class="ctrl-btn btn-camera" id="cameraBtn">📷 إيقاف الكاميرا</button>
+        <button class="ctrl-btn btn-trans" id="transToggleBtn">🌐 الترجمة: مفعّلة</button>
+        <button class="ctrl-btn btn-tts" id="ttsToggleBtn">🔊 الصوت: مفعّل</button>
         <button class="ctrl-btn btn-end" id="endBtn">📵 إنهاء المكالمة</button>
+      </div>
+
+      <!-- Pre-call & Retry -->
+      <div class="control-row" id="preCallControls">
+        <button class="ctrl-btn btn-copy" id="copyLinkBtn">📋 نسخ رابط الغرفة</button>
+        <a href="contact.html" class="ctrl-btn" style="background:var(--brown-light);color:white;text-decoration:none;">← العودة</a>
       </div>
 
       <div class="control-row">
         <button class="ctrl-btn btn-end" id="retryBtn" style="display:none;background:var(--terracotta);">🔄 إعادة المحاولة</button>
       </div>
 
-      <div class="control-row" id="preCallControls">
-        <button class="ctrl-btn btn-copy" id="copyLinkBtn">📋 نسخ رابط الغرفة</button>
-        <a href="host.html" class="ctrl-btn" style="background:var(--brown-light);color:white;text-decoration:none;">←
-          العودة</a>
+      <!-- Instant Chat & Translation Bar -->
+      <div class="chat-section">
+        <div class="chat-row">
+          <input type="text" id="chatInput" placeholder="اكتب رسالة بلغتك وستُترجم فوراً للمضيف بالدارجة..." autocomplete="off">
+          <button id="sendChatBtn">إرسال 🚀</button>
+        </div>
+      </div>
+
+      <!-- Caption & Translation Transcript -->
+      <div class="caption-area" id="captionArea">
+        <div class="caption-box" id="hostCaptionBox">
+          <div class="speaker">
+            <span>🏠 ما يقوله المضيف (مترجم للغتك)</span>
+            <span id="hostMsgTime"></span>
+          </div>
+          <div class="trans-text" id="hostTransText">— في انتظار كلام المضيف —</div>
+          <div class="orig-text" id="hostOrigText"></div>
+        </div>
+
+        <div class="caption-box" id="touristCaptionBox">
+          <div class="speaker">
+            <span>👤 ما تقوله أنت (مترجم للدارجة المغربية)</span>
+            <span id="touristMsgTime"></span>
+          </div>
+          <div class="trans-text" id="touristTransText">— في انتظار كلامك أو رسالتك —</div>
+          <div class="orig-text" id="touristOrigText"></div>
+        </div>
       </div>
 
       <div class="info-grid">
         <div class="info-item">
-          <div class="info-label">معرف الغرفة</div>
+          <div class="info-label">معرف الغرفة (Room ID)</div>
           <div class="info-value" id="roomIdDisplay">—</div>
         </div>
         <div class="info-item">
-          <div class="info-label">حالة الاتصال</div>
+          <div class="info-label">حالة شبكة WebRTC</div>
           <div class="info-value" id="connStateDisplay">—</div>
         </div>
-      </div>
-
-      <!-- Caption Area (for Phase 2 translation) -->
-      <div class="caption-area" id="captionArea">
-        <div class="caption-label">النص المترجم (Caption)</div>
-        <div class="caption-text" id="captionText">—</div>
       </div>
     </section>
 
@@ -482,13 +622,15 @@
 
   <footer class="site-footer">
     <strong>رياض دار النخيل</strong>
-    <span>تجربة مغربية أصيلة تستحق الزيارة</span>
+    <span>تجربة مغربية أصيلة — تواصل فوري مع المضيف بلغتك الأم</span>
   </footer>
 
   <!-- Firebase Config (must load before call.js) -->
   <script type="module" src="firebase-config.js"></script>
   <!-- Shared call teardown (hangup) -->
   <script type="module" src="signaling.js"></script>
+  <!-- Translation & Speech Engine -->
+  <script type="module" src="translator.js"></script>
   <!-- Page type: tourist creates room + offer -->
   <script>window.__PAGE_TYPE__ = 'tourist';</script>
   <!-- Firebase SDK + Call Logic -->

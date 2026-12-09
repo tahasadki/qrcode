@@ -1,36 +1,139 @@
 // ============================================================
-// call.js — WebRTC Video Call with Firestore Signaling (Tourist page)
+// call.js — WebRTC Video Call with Real-Time Moroccan Darija Translation
 //
-// Role: tourist (creates room + offer, waits for answer, then ICE)
-//
-// Signaling flow:
-//   1. Tourist creates room with status "waiting", guestJoined=false
-//   2. Tourist creates offer, writes offer to rooms/{roomId}
-//   3. Owner answers: setRemoteDescription(offer), createAnswer, writes answer
-//   4. ICE candidates exchanged via rooms/{id}/candidates subcollection
-//      - Each doc: { from, candidate, createdAt }
-//      - Ignore own candidates; buffer until remoteDescription set.
-//   5. ICE connected → call connected
-//
-// State machine: waiting -> connecting -> connected
+// Role: tourist (creates room + offer, communicates with Moroccan host)
 // ============================================================
 
 import { app } from './firebase-config.js';
 import { hangup } from './signaling.js';
 import {
-  getFirestore, doc, setDoc, getDoc, onSnapshot, updateDoc,
-  collection, addDoc, deleteDoc, serverTimestamp, getDocs, runTransaction
+  translateText, createSpeechRecognizer, speakText
+} from './translator.js';
+import {
+  getFirestore, doc, onSnapshot, updateDoc,
+  serverTimestamp, runTransaction, arrayUnion
 } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
 
 // ── Page type (tourist | owner) ─────────────────────────────────
 const PAGE_TYPE = window.__PAGE_TYPE__ || 'tourist';
-
-// ── Firebase config (single source: firebase-config.js) ─────────
 const db = getFirestore(app);
+
+// ── URL & Language Settings ─────────────────────────────────────
+const urlParams = new URLSearchParams(window.location.search);
+let roomId = urlParams.get('room') || generateRoomId();
+let touristLang = urlParams.get('lang') || 'en';
+let callMode = urlParams.get('mode') || 'video';
+const forcedRole = urlParams.get('role'); // optional: 'owner' from host-login.html
+let myRole = forcedRole || PAGE_TYPE;
+
+// ── DOM Elements ────────────────────────────────────────────────
+const roomBadge = document.getElementById('roomBadge');
+const roomIdDisplay = document.getElementById('roomIdDisplay');
+const connStateDisplay = document.getElementById('connStateDisplay');
+const touristLangSelect = document.getElementById('touristLangSelect');
+const localLangBadge = document.getElementById('localLangBadge');
+
+const remoteVideo = document.getElementById('remoteVideo');
+const remoteWaiting = document.getElementById('remoteWaiting');
+const remoteSubtitle = document.getElementById('remoteSubtitle');
+const remoteSubText = document.getElementById('remoteSubText');
+
+const localVideo = document.getElementById('localVideo');
+const localWaiting = document.getElementById('localWaiting');
+const localSubtitle = document.getElementById('localSubtitle');
+const localSubText = document.getElementById('localSubText');
+
+const statusRow = document.getElementById('statusRow');
+const statusText = document.getElementById('statusText');
+const callControls = document.getElementById('callControls');
+const preCallControls = document.getElementById('preCallControls');
+
+const muteBtn = document.getElementById('muteBtn');
+const cameraBtn = document.getElementById('cameraBtn');
+const transToggleBtn = document.getElementById('transToggleBtn');
+const ttsToggleBtn = document.getElementById('ttsToggleBtn');
+const endBtn = document.getElementById('endBtn');
+const retryBtn = document.getElementById('retryBtn');
+const copyLinkBtn = document.getElementById('copyLinkBtn');
+
+const chatInput = document.getElementById('chatInput');
+const sendChatBtn = document.getElementById('sendChatBtn');
+
+const hostTransText = document.getElementById('hostTransText');
+const hostOrigText = document.getElementById('hostOrigText');
+const hostMsgTime = document.getElementById('hostMsgTime');
+
+const touristTransText = document.getElementById('touristTransText');
+const touristOrigText = document.getElementById('touristOrigText');
+const touristMsgTime = document.getElementById('touristMsgTime');
+
+// ── WebRTC & State ──────────────────────────────────────────────
+let pc = null;
+let dataChannel = null;
+let localStream = null;
+let remoteStream = null;
+let unsubRoom = null;
+
+let muted = false;
+let cameraOff = false;
+let translationEnabled = true;
+let ttsEnabled = true;
+
+let remoteDescriptionSet = false;
+let candidateQueue = [];
+let processedCandidates = new Set();
+let processedMessages = new Set();
+let hasSentOffer = false;
+let hasSentAnswer = false;
+let isHandlingAnswer = false;
+let stuckTimer = null;
+let speechRecognizer = null;
+
+const State = {
+  WAITING: 'waiting',
+  CONNECTING: 'connecting',
+  CONNECTED: 'connected',
+  FAILED: 'failed',
+  ENDED: 'ended'
+};
+let callState = State.WAITING;
+
+// Teardown context proxy
+const ctx = {
+  hungUp: false,
+  db,
+  get pc() { return pc; },
+  set pc(v) { pc = v; },
+  get localStream() { return localStream; },
+  set localStream(v) { localStream = v; },
+  get remoteStream() { return remoteStream; },
+  set remoteStream(v) { remoteStream = v; },
+  get unsubRoom() { return unsubRoom; },
+  set unsubRoom(v) { unsubRoom = v; },
+  get roomId() { return roomId; },
+  set roomId(v) { roomId = v; },
+  localVideo,
+  remoteVideo,
+  statusText,
+  onEnded(reason) { endTouristUI(reason); }
+};
+
+function log(...args) {
+  console.log('[call]', ...args);
+}
+
+function generateRoomId() {
+  return 'call-' + Date.now().toString(36) + '-' + Math.random().toString(36).substr(2, 9);
+}
+
+function getMeta(name) {
+  const el = document.querySelector(`meta[name="${name}"]`);
+  const val = el ? el.getAttribute('content') : null;
+  return val && val.trim() ? val.trim() : null;
+}
 
 // ── TURN credentials ────────────────────────────────────────────
 let turnCredentials = null;
-let stuckTimer = null;
 
 async function fetchTurnCredentials() {
   try {
@@ -49,9 +152,7 @@ async function fetchTurnCredentials() {
         return;
       }
     }
-  } catch (err) {
-    log('[call] TURN endpoint unavailable:', err.message);
-  }
+  } catch (_) {}
 
   const turnUrl = getMeta('turn-url') || window.__TURN_URL__;
   const turnUser = getMeta('turn-username') || window.__TURN_USERNAME__;
@@ -59,17 +160,8 @@ async function fetchTurnCredentials() {
 
   if (turnUrl && turnUser && turnCred) {
     turnCredentials = { url: turnUrl, username: turnUser, credential: turnCred };
-    log('[call] TURN credentials from meta tags / globals');
-    return;
+    log('[call] TURN credentials loaded from meta/globals');
   }
-
-  log('[call] No TURN credentials available — STUN only');
-  turnCredentials = null;
-}
-
-function getMeta(name) {
-  const el = document.querySelector(`meta[name="${name}"]`);
-  return el ? el.getAttribute('content') : null;
 }
 
 function buildIceServers() {
@@ -84,199 +176,166 @@ function buildIceServers() {
       username: turnCredentials.username,
       credential: turnCredentials.credential
     });
-    log('[call] TURN server configured');
-  } else {
-    log('[call] No TURN server — STUN only (may fail on 4G/strict NAT)');
   }
-
   return servers;
-}
-
-// ── DOM Elements ────────────────────────────────────────────────
-const roomBadge = document.getElementById('roomBadge');
-const roomIdDisplay = document.getElementById('roomIdDisplay');
-const connStateDisplay = document.getElementById('connStateDisplay');
-const remoteVideo = document.getElementById('remoteVideo');
-const remoteWaiting = document.getElementById('remoteWaiting');
-const localVideo = document.getElementById('localVideo');
-const localWaiting = document.getElementById('localWaiting');
-const statusRow = document.getElementById('statusRow');
-const statusText = document.getElementById('statusText');
-const callControls = document.getElementById('callControls');
-const preCallControls = document.getElementById('preCallControls');
-const muteBtn = document.getElementById('muteBtn');
-const cameraBtn = document.getElementById('cameraBtn');
-const endBtn = document.getElementById('endBtn');
-const copyLinkBtn = document.getElementById('copyLinkBtn');
-const captionArea = document.getElementById('captionArea');
-const retryBtn = document.getElementById('retryBtn');
-
-// ── State ───────────────────────────────────────────────────────
-let roomId = null;
-let myRole = PAGE_TYPE;           // "tourist" | "owner"
-let pc = null;
-let localStream = null;
-let remoteStream = null;
-let unsubRoom = null;
-let unsubCandidates = null;
-let muted = false;
-let cameraOff = false;
-
-let remoteDescriptionSet = false;
-let candidateQueue = [];
-let hasSentOffer = false;
-let hasSentAnswer = false;
-
-const State = {
-  WAITING: 'waiting',
-  CONNECTING: 'connecting',
-  CONNECTED: 'connected',
-  FAILED: 'failed',
-  ENDED: 'ended'
-};
-let callState = State.WAITING;
-
-// ── Logging ─────────────────────────────────────────────────────
-function log(...args) {
-  console.log('[call]', ...args);
-}
-
-// ── Room ID ─────────────────────────────────────────────────────
-function getRoomIdFromUrl() {
-  return new URLSearchParams(window.location.search).get('room');
-}
-
-function generateRoomId() {
-  return 'call-' + Date.now().toString(36) + '-' + Math.random().toString(36).substr(2, 9);
 }
 
 // ── Init ────────────────────────────────────────────────────────
 async function init() {
-  roomId = getRoomIdFromUrl();
-  if (!roomId) {
-    roomId = generateRoomId();
-    window.history.replaceState({}, '', `${window.location.pathname}?room=${roomId}`);
+  if (!urlParams.get('room')) {
+    window.history.replaceState({}, '', `${window.location.pathname}?room=${roomId}&lang=${touristLang}&mode=${callMode}`);
+  }
+
+  if (touristLangSelect) {
+    touristLangSelect.value = touristLang;
+    touristLangSelect.addEventListener('change', (e) => {
+      touristLang = e.target.value;
+      if (localLangBadge) localLangBadge.textContent = touristLangSelect.options[touristLangSelect.selectedIndex].text;
+      if (speechRecognizer) speechRecognizer.setLang(touristLang);
+      const roomRef = doc(db, 'rooms', roomId);
+      updateDoc(roomRef, { touristLang, updatedAt: serverTimestamp() }).catch(() => {});
+      showToast(`تم تغيير اللغة إلى: ${touristLang}`);
+    });
+  }
+
+  if (localLangBadge && touristLangSelect) {
+    localLangBadge.textContent = touristLangSelect.options[touristLangSelect.selectedIndex].text;
   }
 
   roomBadge.textContent = `الغرفة: ${roomId}`;
   roomIdDisplay.textContent = roomId;
 
-  // Attach room listener BEFORE claiming role
+  await setupLocalStream();
+  await fetchTurnCredentials();
+  await joinRoom();
   startRoomListener();
 
-  // Fetch TURN credentials before anything else
-  turnCredentials = await fetchTurnCredentials();
-
-  await setupLocalStream();
-  await joinRoom();
-
-  // Stuck-state timeout: if still waiting after 60s, show message and end room
   stuckTimer = setTimeout(() => {
     if (callState === State.WAITING) {
-      log('[call] Stuck timeout: no peer joined within 60s');
-      updateStatus('failed', '❌ تأخر الاتصال — لم ينضم طرف ثاني');
-      showRetryButton();
+      updateStatus('waiting', '⏳ في انتظار المضيف (صاحب الرياض)…');
     }
-  }, 60000);
+  }, 45000);
 
-  // Shared teardown context: proxies this page's live call state so hangup
-  // always reads the current pc / streams / unsubs / roomId.
-  const ctx = {
-    hungUp: false,
-    db,
-    get pc() { return pc; },
-    set pc(v) { pc = v; },
-    get localStream() { return localStream; },
-    set localStream(v) { localStream = v; },
-    get remoteStream() { return remoteStream; },
-    set remoteStream(v) { remoteStream = v; },
-    get unsubRoom() { return unsubRoom; },
-    set unsubRoom(v) { unsubRoom = v; },
-    get unsubCandidates() { return unsubCandidates; },
-    set unsubCandidates(v) { unsubCandidates = v; },
-    get roomId() { return roomId; },
-    set roomId(v) { roomId = v; },
-    localVideo,
-    remoteVideo,
-    statusText,
-    onEnded(reason) { endTouristUI(reason); }
-  };
+  muteBtn?.addEventListener('click', toggleMute);
+  cameraBtn?.addEventListener('click', toggleCamera);
+  transToggleBtn?.addEventListener('click', toggleTranslation);
+  ttsToggleBtn?.addEventListener('click', toggleTts);
+  endBtn?.addEventListener('click', () => hangup('user-ended', ctx));
+  copyLinkBtn?.addEventListener('click', copyRoomLink);
+  retryBtn?.addEventListener('click', retryCall);
 
-  muteBtn.addEventListener('click', toggleMute);
-  cameraBtn.addEventListener('click', toggleCamera);
-  endBtn.addEventListener('click', () => hangup('user-ended', ctx));
-  copyLinkBtn.addEventListener('click', copyRoomLink);
-  if (retryBtn) retryBtn.addEventListener('click', retryCall);
+  sendChatBtn?.addEventListener('click', sendChatMessage);
+  chatInput?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') sendChatMessage();
+  });
 
   window.addEventListener('pagehide', () => hangup('page-closed', ctx));
 }
 
-// ── Local media ─────────────────────────────────────────────────
+// ── Local Media ─────────────────────────────────────────────────
 async function setupLocalStream() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    console.warn('[call] mediaDevices unavailable (requires HTTPS on non-localhost)');
+    localWaiting.innerHTML = '<div class="icon">💬</div><span>الكاميرا/الميكروفون يتطلبان HTTPS — يمكنك التواصل عبر المحادثة النصية</span>';
+    return;
+  }
+
+  const constraints = {
+    audio: true,
+    video: callMode === 'video'
+  };
+
   try {
-    localStream = await navigator.mediaDevices.getUserMedia({
-      audio: true,
-      video: true
-    });
+    localStream = await navigator.mediaDevices.getUserMedia(constraints);
     localVideo.srcObject = localStream;
-    localVideo.style.display = 'block';
-    localWaiting.style.display = 'none';
-    showToast('تم الوصول للكاميرا والميكروفون');
+    localVideo.style.display = callMode === 'video' ? 'block' : 'none';
+    if (callMode !== 'video') {
+      localWaiting.innerHTML = '<div class="icon">🎙️</div><span>مكالمة صوتية — الميكروفون مفعّل</span>';
+      localWaiting.style.display = 'flex';
+    } else {
+      localWaiting.style.display = 'none';
+    }
     log('[call] Local media acquired');
   } catch (err) {
-    console.error('[call] Media access error:', err);
-    localWaiting.innerHTML = '<div class="icon">⚠️</div><span>تعذر الوصول للكاميرا/الميكروفون</span>';
-    showToast('تعذر الوصول للكاميرا أو الميكروفون: ' + err.message);
+    console.warn('[call] Media error, trying audio only:', err.message);
+    try {
+      localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      localVideo.style.display = 'none';
+      localWaiting.innerHTML = '<div class="icon">🎙️</div><span>الميكروفون مفعّل (الصوت فقط)</span>';
+    } catch (audioErr) {
+      console.warn('[call] No camera/mic:', audioErr.message);
+      localWaiting.innerHTML = '<div class="icon">💬</div><span>يمكنك التواصل عبر المحادثة النصية</span>';
+    }
   }
 }
 
-// ── Join room (tourist creates room) ────────────────────────────
+// ── Join Room in Firestore ──────────────────────────────────────
 async function joinRoom() {
   const roomRef = doc(db, 'rooms', roomId);
+  const savedRoleKey = `riad_role_${roomId}`;
+  let previouslyTourist = false;
+  try {
+    previouslyTourist = sessionStorage.getItem(savedRoleKey) === 'tourist';
+  } catch (_) {}
 
   try {
     await runTransaction(db, async (transaction) => {
       const roomSnap = await transaction.get(roomRef);
 
       if (!roomSnap.exists()) {
-        // Tourist creates room with status "waiting", guestJoined=false
-        myRole = 'tourist';
+        myRole = forcedRole === 'owner' ? 'owner' : 'tourist';
         transaction.set(roomRef, {
           status: 'waiting',
-          hostJoined: true,
-          guestJoined: false,
+          hostJoined: myRole === 'tourist',
+          guestJoined: myRole === 'owner',
+          touristLang: touristLang,
+          callMode: callMode,
           offer: null,
           answer: null,
+          touristCandidates: [],
+          ownerCandidates: [],
+          messages: [],
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp()
         });
-        log('[call] Created room as TOURIST');
+        log('[call] Created room as', myRole.toUpperCase(), 'for roomId:', roomId);
       } else {
         const data = roomSnap.data();
-        const { status, hostJoined, guestJoined } = data;
+        log('[call] room exists! data:', JSON.stringify(data));
 
-        if (status === 'ended' || (!hostJoined && !guestJoined)) {
-          // Room ended or empty — reclaim as tourist
+        if (forcedRole === 'owner') {
+          myRole = 'owner';
+          transaction.update(roomRef, {
+            guestJoined: true,
+            status: data.status === 'ended' ? 'waiting' : (data.status || 'connecting'),
+            updatedAt: serverTimestamp()
+          });
+          log('[call] Joined room as forced OWNER');
+        } else if (data.status === 'ended' || (!data.hostJoined && !data.guestJoined) || previouslyTourist) {
+          // Reclaim as tourist (e.g., room ended or tourist refreshed same tab)
           myRole = 'tourist';
           transaction.update(roomRef, {
             status: 'waiting',
             hostJoined: true,
             guestJoined: false,
+            touristLang: touristLang,
+            callMode: callMode,
             offer: null,
             answer: null,
+            touristCandidates: [],
+            ownerCandidates: [],
+            messages: [],
             updatedAt: serverTimestamp()
           });
-          log('[call] Reclaimed ended/empty room as TOURIST');
-        } else if (hostJoined && !guestJoined) {
-          // Tourist present, owner slot free — become owner
+          log('[call] Reclaimed room as TOURIST');
+        } else if (data.hostJoined && !data.guestJoined) {
           myRole = 'owner';
           transaction.update(roomRef, {
             guestJoined: true,
             updatedAt: serverTimestamp()
           });
           log('[call] Joined room as OWNER');
-        } else if (!hostJoined && guestJoined) {
-          // Owner present, tourist slot free — become tourist
+        } else if (!data.hostJoined && data.guestJoined) {
           myRole = 'tourist';
           transaction.update(roomRef, {
             hostJoined: true,
@@ -284,50 +343,24 @@ async function joinRoom() {
           });
           log('[call] Joined room as TOURIST (owner was waiting)');
         } else {
-          // Both slots taken — refresh mid-call scenario
           myRole = 'owner';
-          transaction.update(roomRef, {
-            guestJoined: true,
-            updatedAt: serverTimestamp()
-          });
-          log('[call] Rejoined as OWNER (both slots taken)');
+          log('[call] Room active, joined as OWNER');
         }
       }
     });
+
+    try {
+      sessionStorage.setItem(savedRoleKey, myRole);
+    } catch (_) {}
   } catch (err) {
-    console.error('[call] Failed to join room:', err);
-    showToast('فشل الانضمام للغرفة');
-    return;
-  }
-
-  log('[call] My role:', myRole);
-
-  // Clear stale candidates from previous sessions
-  await clearCandidates();
-
-  // Tourist: offer is created by the room listener when guestJoined becomes true.
-  // Do NOT create the offer here — the owner must accept first.
-
-  startCandidateListener();
-}
-
-// ── Clear old ICE candidates ────────────────────────────────────
-async function clearCandidates() {
-  try {
-    const candidatesRef = collection(db, 'rooms', roomId, 'candidates');
-    const snap = await getDocs(candidatesRef);
-    const deletes = snap.docs.map(d => deleteDoc(d.ref));
-    await Promise.all(deletes);
-    log('[call] Cleared', snap.size, 'stale candidates');
-  } catch (err) {
-    console.warn('[call] Failed to clear candidates:', err);
+    console.error('[call] Join room error:', err);
+    showToast('تعذر الاتصال بقاعدة البيانات: ' + err.message);
   }
 }
 
 // ── Peer Connection ─────────────────────────────────────────────
 function createPeerConnection() {
   if (pc) {
-    log('[call] Closing previous RTCPeerConnection');
     pc.close();
     pc = null;
   }
@@ -337,12 +370,38 @@ function createPeerConnection() {
 
   const iceServers = buildIceServers();
   pc = new RTCPeerConnection({ iceServers });
-  log('[call] Created new RTCPeerConnection');
+
+  if (myRole === 'tourist') {
+    try {
+      dataChannel = pc.createDataChannel('live-trans');
+      setupDataChannel(dataChannel);
+    } catch (_) {}
+  } else {
+    pc.ondatachannel = (event) => {
+      dataChannel = event.channel;
+      setupDataChannel(dataChannel);
+    };
+  }
+
+  let hasAudioTrack = false;
+  let hasVideoTrack = false;
 
   if (localStream) {
     localStream.getTracks().forEach(track => {
+      if (track.kind === 'audio') hasAudioTrack = true;
+      if (track.kind === 'video') hasVideoTrack = true;
       pc.addTrack(track, localStream);
     });
+  }
+
+  // Ensure offerer always negotiates audio/video reception even if local camera/mic is unavailable
+  if (myRole === 'tourist') {
+    if (!hasAudioTrack) {
+      try { pc.addTransceiver('audio', { direction: 'recvonly' }); } catch (_) {}
+    }
+    if (!hasVideoTrack) {
+      try { pc.addTransceiver('video', { direction: 'recvonly' }); } catch (_) {}
+    }
   }
 
   pc.ontrack = (event) => {
@@ -363,7 +422,7 @@ function createPeerConnection() {
 
   pc.oniceconnectionstatechange = () => {
     const state = pc.iceConnectionState;
-    log('[call] ICE connection state:', state);
+    log('[call] ICE state:', state);
     connStateDisplay.textContent = state;
 
     if (state === 'checking') {
@@ -371,16 +430,8 @@ function createPeerConnection() {
     } else if (state === 'connected' || state === 'completed') {
       setCallState(State.CONNECTED);
     } else if (state === 'disconnected') {
-      setCallState(State.CONNECTING);
       updateStatus('connecting', '🔄 إعادة الاتصال…');
     } else if (state === 'failed') {
-      setCallState(State.FAILED);
-    }
-  };
-
-  pc.onconnectionstatechange = () => {
-    log('[call] Connection state:', pc.connectionState);
-    if (pc.connectionState === 'failed') {
       setCallState(State.FAILED);
     }
   };
@@ -388,209 +439,355 @@ function createPeerConnection() {
   return pc;
 }
 
-// ── Create Offer (tourist) ──────────────────────────────────────
+function setupDataChannel(dc) {
+  dc.onopen = () => log('[call] DataChannel opened (live subtitles ready)');
+  dc.onmessage = (e) => {
+    try {
+      const msg = JSON.parse(e.data);
+      const msgKey = `${msg.sender}_${msg.timestamp}_${msg.original}`;
+      if (processedMessages.has(msgKey)) return;
+      processedMessages.add(msgKey);
+      handleIncomingSubtitle(msg);
+    } catch (_) {}
+  };
+}
+
+// ── Offer / Answer ──────────────────────────────────────────────
 async function createAndSendOffer() {
   if (hasSentOffer) return;
   hasSentOffer = true;
 
   log('[call] Creating offer...');
   setCallState(State.WAITING);
-
   createPeerConnection();
+
   const offer = await pc.createOffer();
   await pc.setLocalDescription(offer);
-  log('[call] Local description set (offer)');
 
+  const offerPayload = { type: offer.type, sdp: offer.sdp };
   const roomRef = doc(db, 'rooms', roomId);
   await updateDoc(roomRef, {
-    offer: offer.toJSON(),
+    offer: offerPayload,
     answer: null,
     status: 'connecting',
     updatedAt: serverTimestamp()
   });
 
-  updateStatus('connecting', 'جاري الاتصال…');
-  log('[call] Offer sent to Firestore, status=connecting');
+  updateStatus('connecting', 'جاري إنشاء الاتصال…');
+  log('[call] Offer sent to Firestore');
 }
 
-// ── Handle Offer (owner) ────────────────────────────────────────
 async function handleOffer(offer) {
   if (hasSentAnswer) return;
+  hasSentAnswer = true;
 
   log('[call] Handling offer...');
   setCallState(State.CONNECTING);
-  updateStatus('connecting', 'جاري الاتصال…');
-
   createPeerConnection();
+
   await pc.setRemoteDescription(new RTCSessionDescription(offer));
   remoteDescriptionSet = true;
-  log('[call] Remote description set (offer)');
-
   flushCandidateQueue();
 
   const answer = await pc.createAnswer();
   await pc.setLocalDescription(answer);
-  log('[call] Local description set (answer)');
 
+  const answerPayload = { type: answer.type, sdp: answer.sdp };
   const roomRef = doc(db, 'rooms', roomId);
   await updateDoc(roomRef, {
-    answer: answer.toJSON(),
+    answer: answerPayload,
     status: 'connected',
     updatedAt: serverTimestamp()
   });
-
-  log('[call] Answer sent to Firestore, status=connected');
+  log('[call] Answer sent to Firestore');
 }
 
-// ── Handle Answer (tourist) ─────────────────────────────────────
 async function handleAnswer(answer) {
-  if (!pc || pc.signalingState !== 'have-local-offer') {
-    log('[call] Ignoring answer — wrong signaling state:', pc?.signalingState);
-    return;
-  }
+  if (isHandlingAnswer || remoteDescriptionSet || !pc || pc.signalingState !== 'have-local-offer') return;
+  isHandlingAnswer = true;
 
   log('[call] Handling answer...');
   setCallState(State.CONNECTING);
-  updateStatus('connecting', 'جاري الاتصال…');
-
-  await pc.setRemoteDescription(new RTCSessionDescription(answer));
-  remoteDescriptionSet = true;
-  log('[call] Remote description set (answer)');
-
-  flushCandidateQueue();
-}
-
-// ── ICE Candidates ──────────────────────────────────────────────
-async function sendIceCandidate(candidate) {
-  const candidatesRef = collection(db, 'rooms', roomId, 'candidates');
-  await addDoc(candidatesRef, {
-    from: myRole,
-    candidate: candidate.toJSON(),
-    createdAt: serverTimestamp()
-  });
-}
-
-function handleRemoteCandidate(candidateData) {
-  // Ignore our own candidates
-  if (candidateData.from === myRole) {
-    return;
+  try {
+    await pc.setRemoteDescription(new RTCSessionDescription(answer));
+    remoteDescriptionSet = true;
+    flushCandidateQueue();
+  } finally {
+    isHandlingAnswer = false;
   }
+}
 
-  const candidate = new RTCIceCandidate(candidateData.candidate);
-
-  if (remoteDescriptionSet && pc) {
-    pc.addIceCandidate(candidate).catch(err => {
-      console.warn('[call] Failed to add ICE candidate:', err);
+// ── ICE Exchange via Document Arrays ────────────────────────────
+async function sendIceCandidate(candidate) {
+  const roomRef = doc(db, 'rooms', roomId);
+  const field = myRole === 'tourist' ? 'touristCandidates' : 'ownerCandidates';
+  const candPayload = candidate.toJSON ? candidate.toJSON() : {
+    candidate: candidate.candidate,
+    sdpMid: candidate.sdpMid,
+    sdpMLineIndex: candidate.sdpMLineIndex
+  };
+  try {
+    await updateDoc(roomRef, {
+      [field]: arrayUnion(candPayload)
     });
-  } else {
-    candidateQueue.push(candidate);
-    log('[call] Queued ICE candidate (remote desc not set yet). Queue size:', candidateQueue.length);
+  } catch (err) {
+    console.warn('[call] sendIceCandidate error:', err.message);
+  }
+}
+
+function ingestRemoteCandidates(candidatesArray) {
+  if (!Array.isArray(candidatesArray)) return;
+
+  for (const candData of candidatesArray) {
+    const key = JSON.stringify(candData);
+    if (processedCandidates.has(key)) continue;
+    processedCandidates.add(key);
+
+    const candidate = new RTCIceCandidate(candData);
+    if (remoteDescriptionSet && pc) {
+      pc.addIceCandidate(candidate).catch(() => {});
+    } else {
+      candidateQueue.push(candidate);
+    }
   }
 }
 
 function flushCandidateQueue() {
   if (!pc || candidateQueue.length === 0) return;
-  log('[call] Flushing', candidateQueue.length, 'queued ICE candidates');
-  for (const candidate of candidateQueue) {
-    pc.addIceCandidate(candidate).catch(err => {
-      console.warn('[call] Failed to add queued ICE candidate:', err);
-    });
+  for (const c of candidateQueue) {
+    pc.addIceCandidate(c).catch(() => {});
   }
   candidateQueue = [];
 }
 
-// ── Room Listener (drives the state machine) ────────────────────
+// ── Unified Single Room Listener ────────────────────────────────
 function startRoomListener() {
+  if (unsubRoom) {
+    unsubRoom();
+    unsubRoom = null;
+  }
+
   const roomRef = doc(db, 'rooms', roomId);
 
   unsubRoom = onSnapshot(roomRef, async (snap) => {
-    if (!snap.exists()) {
-      log('[call] Room deleted');
-      return;
-    }
+    if (!snap.exists()) return;
     const data = snap.data();
-    log('[call] Room snapshot — status:', data.status, 'hasOffer:', !!data.offer, 'hasAnswer:', !!data.answer, 'guestJoined:', !!data.guestJoined, 'hostJoined:', !!data.hostJoined);
 
     if (data.status === 'ended') {
-      // Remote side (or a reload of this page) ended the room. Close fully on
-      // this side too. ctx.hungUp makes this a no-op if we already hung up.
       hangup('remote-ended', ctx);
       return;
     }
 
-    // Tourist: guest joined and no offer yet → create offer
+    // Ingest ICE candidates from peer
+    const peerCandidates = myRole === 'tourist' ? data.ownerCandidates : data.touristCandidates;
+    ingestRemoteCandidates(peerCandidates);
+
+    // Ingest messages
+    if (Array.isArray(data.messages)) {
+      for (const msg of data.messages) {
+        const msgKey = `${msg.sender}_${msg.timestamp}_${msg.original}`;
+        if (!processedMessages.has(msgKey)) {
+          processedMessages.add(msgKey);
+          handleIncomingSubtitle(msg);
+        }
+      }
+    }
+
+    // Tourist: Owner joined -> create offer
     if (myRole === 'tourist' && data.guestJoined && !data.offer && !hasSentOffer) {
-      await createAndSendOffer();
-      return;
-    }
-
-    // Tourist: answer appeared and we're waiting for it
-    if (myRole === 'tourist' && data.answer && !remoteDescriptionSet && pc && pc.signalingState === 'have-local-offer') {
-      await handleAnswer(data.answer);
-      return;
-    }
-
-    // Owner: offer appeared and no answer yet → create answer
-    if (myRole === 'owner' && data.offer && !data.answer && !hasSentAnswer && !remoteDescriptionSet) {
-      await handleOffer(data.offer);
-      return;
-    }
-
-    // Other party left (room reset to waiting while we're connected)
-    if (data.status === 'waiting' && callState === State.CONNECTED) {
-      log('[call] Other party left — resetting for new connection');
-      resetForNewCall();
-      if (myRole === 'tourist') {
-        await clearCandidates();
+      try {
         await createAndSendOffer();
+      } catch (err) {
+        console.error('[call] createAndSendOffer error:', err);
+        showToast('حدث خطأ في الاتصال: ' + err.message);
       }
+      return;
     }
-  });
-}
 
-// ── Candidate Listener ──────────────────────────────────────────
-function startCandidateListener() {
-  const candidatesRef = collection(db, 'rooms', roomId, 'candidates');
+    // Start speech recognition as soon as room connects in signaling too (fallback if ICE is slow)
+    if (data.status === 'connected' && !speechRecognizer && translationEnabled) {
+      startTouristSpeechRecognition();
+    }
 
-  unsubCandidates = onSnapshot(candidatesRef, (snapshot) => {
-    snapshot.docChanges().forEach((change) => {
-      if (change.type === 'added') {
-        handleRemoteCandidate(change.doc.data());
+    try {
+      // Tourist: Owner answer arrived
+      if (myRole === 'tourist' && data.answer && !remoteDescriptionSet && pc && pc.signalingState === 'have-local-offer') {
+        await handleAnswer(data.answer);
+        return;
       }
-    });
+
+      // Owner: Tourist offer arrived
+      if (myRole === 'owner' && data.offer && !data.answer && !hasSentAnswer && !remoteDescriptionSet) {
+        await handleOffer(data.offer);
+        return;
+      }
+    } catch (err) {
+      console.error('[call] Signaling transition error:', err);
+      showToast('حدث خطأ في الاتصال: ' + err.message);
+    }
+  }, (err) => {
+    console.warn('[call] Room listener error:', err.message);
   });
 }
 
-// ── State Machine ───────────────────────────────────────────────
+// ── Translation & Subtitles Handling ────────────────────────────
+async function handleIncomingSubtitle(msg) {
+  if (!msg) return;
+
+  const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+  // 1. Message from Moroccan Host -> Display for Tourist
+  if (msg.sender === 'owner') {
+    let displayText = msg.translated || msg.original;
+
+    if (!msg.translated || msg.targetLang !== touristLang) {
+      displayText = await translateText(msg.original, 'ar-MA', touristLang);
+    }
+
+    remoteSubText.textContent = displayText;
+    remoteSubtitle.classList.add('visible');
+    setTimeout(() => remoteSubtitle.classList.remove('visible'), 7000);
+
+    hostTransText.textContent = displayText;
+    hostOrigText.textContent = `الأصل بالدارجة: "${msg.original}"`;
+    if (hostMsgTime) hostMsgTime.textContent = timeStr;
+
+    if (ttsEnabled && displayText) {
+      speakText(displayText, touristLang);
+    }
+  }
+
+  // 2. Message from Tourist -> Confirmation
+  if (msg.sender === 'tourist' && msg.original) {
+    touristTransText.textContent = msg.translated || '—';
+    touristOrigText.textContent = `أنت: "${msg.original}"`;
+    if (touristMsgTime) touristMsgTime.textContent = timeStr;
+  }
+}
+
+// ── Speech Recognition ──────────────────────────────────────────
+function startTouristSpeechRecognition() {
+  if (speechRecognizer) speechRecognizer.stop();
+
+  speechRecognizer = createSpeechRecognizer({
+    lang: touristLang,
+    onInterim: (interim) => {
+      localSubText.textContent = interim;
+      localSubtitle.classList.add('visible');
+    },
+    onFinal: async (finalText) => {
+      localSubText.textContent = finalText;
+      localSubtitle.classList.add('visible');
+      setTimeout(() => localSubtitle.classList.remove('visible'), 5000);
+
+      if (!translationEnabled) return;
+
+      const translated = await translateText(finalText, touristLang, 'ar-MA');
+
+      const payload = {
+        sender: 'tourist',
+        original: finalText,
+        translated: translated,
+        lang: touristLang,
+        targetLang: 'ar-MA',
+        timestamp: Date.now()
+      };
+
+      const msgKey = `${payload.sender}_${payload.timestamp}_${payload.original}`;
+      processedMessages.add(msgKey);
+
+      if (dataChannel && dataChannel.readyState === 'open') {
+        dataChannel.send(JSON.stringify(payload));
+      }
+
+      try {
+        const roomRef = doc(db, 'rooms', roomId);
+        await updateDoc(roomRef, {
+          messages: arrayUnion(payload)
+        });
+      } catch (_) {}
+
+      handleIncomingSubtitle(payload);
+    },
+    onError: (err) => console.warn('[call] Speech error:', err)
+  });
+
+  if (speechRecognizer) {
+    speechRecognizer.start();
+  }
+}
+
+// ── Instant Chat Input ──────────────────────────────────────────
+async function sendChatMessage() {
+  const text = chatInput?.value?.trim();
+  if (!text) return;
+  chatInput.value = '';
+
+  localSubText.textContent = text;
+  localSubtitle.classList.add('visible');
+  setTimeout(() => localSubtitle.classList.remove('visible'), 5000);
+
+  const translated = await translateText(text, touristLang, 'ar-MA');
+
+  const payload = {
+    sender: 'tourist',
+    original: text,
+    translated: translated,
+    lang: touristLang,
+    targetLang: 'ar-MA',
+    timestamp: Date.now()
+  };
+
+  const msgKey = `${payload.sender}_${payload.timestamp}_${payload.original}`;
+  processedMessages.add(msgKey);
+
+  if (dataChannel && dataChannel.readyState === 'open') {
+    dataChannel.send(JSON.stringify(payload));
+  }
+
+  try {
+    const roomRef = doc(db, 'rooms', roomId);
+    await updateDoc(roomRef, {
+      messages: arrayUnion(payload)
+    });
+  } catch (_) {}
+
+  handleIncomingSubtitle(payload);
+  showToast('تم إرسال وترجمة رسالتك للمضيف');
+}
+
+// ── State Machine & UI ──────────────────────────────────────────
 function setCallState(newState) {
   log('[call] State:', callState, '→', newState);
   callState = newState;
 
   switch (newState) {
     case State.WAITING:
-      updateStatus('waiting', 'في انتظار الطرف الآخر…');
+      updateStatus('waiting', 'في انتظار انضمام المضيف…');
       callControls.style.display = 'none';
       preCallControls.style.display = 'flex';
       hideRetryButton();
       break;
 
     case State.CONNECTING:
-      updateStatus('connecting', 'جاري الاتصال…');
+      updateStatus('connecting', 'جاري الاتصال والترجمة…');
       hideRetryButton();
       break;
 
     case State.CONNECTED:
       if (stuckTimer) { clearTimeout(stuckTimer); stuckTimer = null; }
-      updateStatus('connected', '🟢 متصل');
+      updateStatus('connected', '🟢 متصل — الترجمة الفورية بالدارجة المغربية مفعّلة');
       callControls.style.display = 'flex';
       preCallControls.style.display = 'none';
-      captionArea?.classList.add('visible');
       hideRetryButton();
+      if (!speechRecognizer) startTouristSpeechRecognition();
       break;
 
     case State.FAILED:
       if (stuckTimer) { clearTimeout(stuckTimer); stuckTimer = null; }
-      updateStatus('failed', '❌ فشل الاتصال، جرب مرة أخرى');
+      updateStatus('failed', '⚠️ تعذر ربط الفيديو عبر الشبكة — يمكنك التواصل عبر المحادثة والترجمة أدناه أو إعادة المحاولة');
+      callControls.style.display = 'flex';
+      if (!speechRecognizer) startTouristSpeechRecognition();
       showRetryButton();
       break;
 
@@ -599,9 +796,18 @@ function setCallState(newState) {
       updateStatus('ended', 'انتهت المكالمة');
       callControls.style.display = 'none';
       preCallControls.style.display = 'flex';
+      if (speechRecognizer) {
+        speechRecognizer.stop();
+        speechRecognizer = null;
+      }
       hideRetryButton();
       break;
   }
+}
+
+function updateStatus(state, text) {
+  if (statusRow) statusRow.className = 'status-row ' + state;
+  if (statusText) statusText.textContent = text;
 }
 
 function showRetryButton() {
@@ -612,58 +818,61 @@ function hideRetryButton() {
   if (retryBtn) retryBtn.style.display = 'none';
 }
 
-// ── Retry ───────────────────────────────────────────────────────
 async function retryCall() {
-  log('[call] Retrying call...');
-  resetForNewCall();
-  await clearCandidates();
+  if (pc) { pc.close(); pc = null; }
+  ctx.hungUp = false;
+  hasSentOffer = false;
+  hasSentAnswer = false;
+  isHandlingAnswer = false;
+  remoteDescriptionSet = false;
+  candidateQueue = [];
+  processedCandidates.clear();
+  processedMessages.clear();
 
   const roomRef = doc(db, 'rooms', roomId);
   await updateDoc(roomRef, {
     offer: null,
     answer: null,
     status: 'waiting',
+    touristCandidates: [],
+    ownerCandidates: [],
     updatedAt: serverTimestamp()
   });
 
+  startRoomListener();
   if (myRole === 'tourist') {
-    await createAndSendOffer();
-  } else {
     setCallState(State.WAITING);
   }
 }
 
-// ── Reset ───────────────────────────────────────────────────────
-function resetForNewCall() {
-  if (stuckTimer) { clearTimeout(stuckTimer); stuckTimer = null; }
-  if (pc) { pc.close(); pc = null; }
-  remoteDescriptionSet = false;
-  candidateQueue = [];
-  hasSentOffer = false;
-  hasSentAnswer = false;
-  remoteVideo.style.display = 'none';
-  remoteWaiting.style.display = 'block';
-  captionArea?.classList.remove('visible');
-  setCallState(State.WAITING);
-}
-
-// ── UI controls ─────────────────────────────────────────────────
 function toggleMute() {
   if (!localStream) return;
   muted = !muted;
-  localStream.getAudioTracks().forEach(track => track.enabled = !muted);
-  muteBtn.textContent = muted ? '🔇 رفع الكتم' : '🎤 كتم';
+  localStream.getAudioTracks().forEach(t => t.enabled = !muted);
+  muteBtn.textContent = muted ? '🔇 رفع الكتم' : '🎤 كتم الصوت';
   muteBtn.classList.toggle('active', muted);
 }
 
 function toggleCamera() {
   if (!localStream) return;
   cameraOff = !cameraOff;
-  localStream.getVideoTracks().forEach(track => track.enabled = !cameraOff);
+  localStream.getVideoTracks().forEach(t => t.enabled = !cameraOff);
   cameraBtn.textContent = cameraOff ? '📷 تشغيل الكاميرا' : '📷 إيقاف الكاميرا';
   cameraBtn.classList.toggle('active', cameraOff);
   localVideo.style.display = cameraOff ? 'none' : 'block';
   localWaiting.style.display = cameraOff ? 'block' : 'none';
+}
+
+function toggleTranslation() {
+  translationEnabled = !translationEnabled;
+  transToggleBtn.textContent = translationEnabled ? '🌐 الترجمة: مفعّلة' : '🌐 الترجمة: معطّلة';
+  transToggleBtn.classList.toggle('off', !translationEnabled);
+}
+
+function toggleTts() {
+  ttsEnabled = !ttsEnabled;
+  ttsToggleBtn.textContent = ttsEnabled ? '🔊 الصوت: مفعّل' : '🔇 الصوت: صامت';
+  ttsToggleBtn.classList.toggle('off', !ttsEnabled);
 }
 
 function copyRoomLink() {
@@ -674,19 +883,9 @@ function copyRoomLink() {
   });
 }
 
-// ── Ended UI (tourist) ──────────────────────────────────────────
 function endTouristUI(reason) {
-  log('[call] Ended UI. Reason:', reason);
-  setCallState(State.ENDED);   // status 'انتهت المكالمة', hides call controls, shows pre-call controls
+  setCallState(State.ENDED);
   showToast('انتهت المكالمة');
-  // The back-link '← العودة للصفحة الرئيسية' → index.html is already on the page.
-  // No auto-redirect so the user can see 'انتهت المكالمة'.
-}
-
-// ── UI Helpers ──────────────────────────────────────────────────
-function updateStatus(state, text) {
-  statusRow.className = 'status-row ' + state;
-  statusText.textContent = text;
 }
 
 function showToast(msg) {
@@ -697,8 +896,8 @@ function showToast(msg) {
   toast.className = 'error-toast';
   toast.textContent = msg;
   document.body.appendChild(toast);
-  setTimeout(() => toast.remove(), 3000);
+  setTimeout(() => toast.remove(), 3500);
 }
 
-// ── Start ───────────────────────────────────────────────────────
+// ── Launch ──────────────────────────────────────────────────────
 init();

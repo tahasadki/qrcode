@@ -239,7 +239,7 @@
       <a href="./contact.html">Contact Host</a>
       <a href="./host-login.html" style="color:var(--gold);font-weight:bold;">Host Login</a>
     </nav>
-    <a href="./contact.html" class="header-button">Call Host</a>
+    <a href="./contact.html" class="header-button" id="headerCallBtn">Call Host</a>
   </header>
 
   <main>
@@ -363,17 +363,64 @@
 <script>
   "use strict";
 
-  // Simple redirect to call.html with generated room ID
   const startCallBtn = document.getElementById("startCallBtn");
+  const headerCallBtn = document.getElementById("headerCallBtn");
+  const callModalOverlay = document.getElementById("callModalOverlay");
+  const modalCloseBtn = document.getElementById("modalCloseBtn");
+  const audioCallBtn = document.getElementById("audioCallBtn");
+  const videoCallBtn = document.getElementById("videoCallBtn");
+  const myLangSelect = document.getElementById("myLang");
 
   function generateRoomId() {
     return 'call-' + Date.now().toString(36) + '-' + Math.random().toString(36).substr(2, 9);
   }
 
-  startCallBtn.addEventListener("click", function () {
+  // Open modal on click
+  if (startCallBtn && callModalOverlay) {
+    startCallBtn.addEventListener("click", function () {
+      callModalOverlay.classList.add("open");
+    });
+  }
+  if (headerCallBtn && callModalOverlay) {
+    headerCallBtn.addEventListener("click", function (e) {
+      e.preventDefault();
+      callModalOverlay.classList.add("open");
+    });
+  }
+
+  // Close modal
+  if (modalCloseBtn && callModalOverlay) {
+    modalCloseBtn.addEventListener("click", function () {
+      callModalOverlay.classList.remove("open");
+    });
+  }
+
+  // Close on outside click
+  if (callModalOverlay) {
+    callModalOverlay.addEventListener("click", function (e) {
+      if (e.target === callModalOverlay) {
+        callModalOverlay.classList.remove("open");
+      }
+    });
+  }
+
+  function launchCall(mode) {
     const roomId = generateRoomId();
-    window.location.href = `call.html?room=${roomId}`;
-  });
+    const lang = myLangSelect ? myLangSelect.value : 'en';
+    window.location.href = `call.html?room=${encodeURIComponent(roomId)}&lang=${encodeURIComponent(lang)}&mode=${encodeURIComponent(mode)}`;
+  }
+
+  if (videoCallBtn) {
+    videoCallBtn.addEventListener("click", function () {
+      launchCall("video");
+    });
+  }
+
+  if (audioCallBtn) {
+    audioCallBtn.addEventListener("click", function () {
+      launchCall("audio");
+    });
+  }
 </script>
 
 </body>

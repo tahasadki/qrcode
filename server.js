@@ -362,8 +362,48 @@ function broadcastHostList() {
 
 /* ─── HTTP Server ─── */
 const server = http.createServer(function (req, res) {
-  // Translation API (for hotel)
+  // TURN ICE servers endpoint
+  if (req.url.startsWith("/api/turn")) {
+    const iceServers = [
+      { urls: "stun:stun.l.google.com:19302" },
+      { urls: "stun:stun1.l.google.com:19302" }
+    ];
+    if (process.env.TURN_URL && process.env.TURN_USERNAME && process.env.TURN_CREDENTIAL) {
+      iceServers.push({
+        urls: process.env.TURN_URL,
+        username: process.env.TURN_USERNAME,
+        credential: process.env.TURN_CREDENTIAL
+      });
+    }
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Access-Control-Allow-Origin": "*" });
+    res.end(JSON.stringify({ iceServers }));
+    return;
+  }
+
+  // Translation API (supports both GET query params and POST JSON body)
   if (req.url.startsWith("/api/translate")) {
+    if (req.method === "OPTIONS") {
+      res.writeHead(200, { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type" });
+      res.end();
+      return;
+    }
+    if (req.method === "POST") {
+      let bodyRaw = "";
+      req.on("data", chunk => (bodyRaw += chunk));
+      req.on("end", function () {
+        let body = {};
+        try { body = bodyRaw ? JSON.parse(bodyRaw) : {}; } catch (_) {}
+        const rawText = body.text || "";
+        const from = body.from || "ar";
+        const to = body.to || "en";
+        const textToTranslate = (from === "ar" || from === "ar-MA") ? normalizeDarija(rawText) : rawText;
+        fetchTranslation(textToTranslate, from, to, function (translated) {
+          res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Access-Control-Allow-Origin": "*" });
+          res.end(JSON.stringify({ original: rawText, translated, from, to }));
+        });
+      });
+      return;
+    }
     const u = new URL(req.url, "http://localhost:3000");
     const rawText = u.searchParams.get("text") || "";
     const from = u.searchParams.get("from") || "ar";

@@ -7,7 +7,7 @@ import { chromium } from 'playwright';
 const BASE = 'http://127.0.0.1:8080';
 const ROOM = 'playwright-test-' + Date.now();
 const URL = `${BASE}/call.html?room=${ROOM}`;
-const TIMEOUT = 30000;
+const TIMEOUT = 8000;
 
 // Grant fake camera/mic permissions
 const contextOptions = {
@@ -27,6 +27,7 @@ async function main() {
   console.log('   URL:', URL);
 
   const browser = await chromium.launch({
+    channel: 'msedge',
     headless: true,
     args: [
       '--use-fake-device-for-media-stream',
@@ -47,14 +48,8 @@ async function main() {
   // Collect console logs
   const logs1 = [];
   const logs2 = [];
-  page1.on('console', msg => {
-    const text = msg.text();
-    if (text.includes('[call.js]')) logs1.push(text);
-  });
-  page2.on('console', msg => {
-    const text = msg.text();
-    if (text.includes('[call.js]')) logs2.push(text);
-  });
+  page1.on('console', msg => logs1.push(`[${msg.type()}] ${msg.text()}`));
+  page2.on('console', msg => logs2.push(`[${msg.type()}] ${msg.text()}`));
 
   // Catch page errors
   page1.on('pageerror', err => console.error('Page1 error:', err.message));
